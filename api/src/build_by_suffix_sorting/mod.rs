@@ -383,12 +383,10 @@ fn _par_build_without_redundant_dummies(
             s.spawn(move |_| {
                 let start = separator_count + thread_index * thread_region_length;
                 let end = (start + thread_region_length).min(length);
-                let is_last_thread = thread_index == threads - 1;
                 let result = _build_sbwt_region_without_redundant_dummies(
                     k,
                     start,
                     end,
-                    is_last_thread,
                     aux,
                     dummy_marks,
                     build_lcs
@@ -508,7 +506,6 @@ fn _build_sbwt_region_without_redundant_dummies(
     k: usize,
     start: usize,
     end: usize,
-    is_last_thread: bool,
     aux: &FullAuxiliaryData,
     dummy_marks: &DummyMarks,
     build_lcs: bool,
@@ -617,7 +614,7 @@ fn _build_sbwt_region_without_redundant_dummies(
         index += 1;
     }
 
-    if is_last_thread {
+    if index >= length {
         if has_dummy_kmer && !include_dummy_kmer {
             k_range_count -= 1;
         }
@@ -2349,5 +2346,19 @@ mod tests {
     fn randomised_kmers_bounded_context() {
         randomised_kmers_inner(true);
         randomised_kmers_inner(false);
+    }
+
+    #[test]
+    fn bounded_suffix_sort_many_threads_small_input() {
+        let seqs: Vec<Vec<u8>> = (0..8_u64).map(|i| {
+            crate::util::gen_random_dna_string(50 + 7 * i as usize, 999 + i)
+        }).collect();
+        for k in [3, 5, 31] {
+            let (reference, _) = crate::BitPackedKmerSortingMem::new_from_vecs(&seqs, k).run();
+            for n_threads in [1, 3, 8, 16] {
+                let (bounded, _) = crate::BuildByBoundedSuffixSort::new_from_vecs(&seqs, k).n_threads(n_threads).run();
+                assert_eq!(bounded, reference, "bounded, k = {}, threads = {}", k, n_threads);
+            }
+        }
     }
 }
